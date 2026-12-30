@@ -545,7 +545,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         if (nextMediaId.isBlank()) return
 
         if (cache.isCached(nextMediaId, 0L, DEFAULT_CHUNK_LENGTH)) return
-        if (synchronized(streamUriCache) { streamUriCache[nextMediaId] != null }) return
+        if (synchronized(streamUriCache) { streamUriCache[nextMediaId]?.let { !it.uri.isExpired() } == true }) return
         if (inFlightResolves.containsKey(nextMediaId)) return
 
         coroutineScope.launch(Dispatchers.IO) {
@@ -1422,6 +1422,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             SimpleCache(directory, cacheEvictor, createDatabaseProvider(context))
         }
 
+        private fun Uri.isExpired(marginSeconds: Long = 300L): Boolean {
+            val expireEpochSec = getQueryParameter("expire")?.toLongOrNull() ?: return false
+            return (System.currentTimeMillis() / 1000L) + marginSeconds >= expireEpochSec
+        }
+
         private suspend fun resolveYouTubeStream(
             mediaId: String,
             uriCache: UriCache<String, ResolvedStreamMeta>,
@@ -1434,7 +1439,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             val forceYtDlp = forceYtDlpIds.remove(mediaId)
 
             if (!forceYtDlp) {
-                synchronized(uriCache) { uriCache[mediaId] }?.let { cachedUri ->
+                synchronized(uriCache) { uriCache[mediaId] }?.takeUnless { it.uri.isExpired() }?.let { cachedUri ->
                     val totalMs = SystemClock.elapsedRealtime() - totalStartMs
                     Log.d(
                         TIMING_TAG,
@@ -1701,12 +1706,19 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             val cachedSource = mediaId?.let { id ->
                                 synchronized(uriCache) { uriCache[id]?.meta?.source }
                             }
-                            if (mediaId != null && cachedSource == "innertube") {
-                                Log.w(
-                                    TIMING_TAG,
-                                    "mediaId=$mediaId got HTTP 403 on innertube URL, invalidating uriCache and falling back to ytdlp"
-                                )
-                                forceYtDlpIds.add(mediaId)
+                            if (mediaId != null) {
+                                if (cachedSource == "innertube") {
+                                    Log.w(
+                                        TIMING_TAG,
+                                        "mediaId=$mediaId got HTTP 403 on innertube URL, invalidating uriCache and falling back to ytdlp"
+                                    )
+                                    forceYtDlpIds.add(mediaId)
+                                } else {
+                                    Log.w(
+                                        TIMING_TAG,
+                                        "mediaId=$mediaId got HTTP 403 (source=$cachedSource), invalidating uriCache for re-resolve"
+                                    )
+                                }
                                 synchronized(uriCache) { uriCache.clear() }
                             }
                         }
@@ -1720,7 +1732,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             return fallbackOn403Factory.handleUnknownErrors {
                 synchronized(uriCache) { uriCache.clear() }
-            }.retryIf<Throwable>(maxRetries = 2)
+            }.retryIf<Throwable>(maxRetries = 3)
         }
     }
 }

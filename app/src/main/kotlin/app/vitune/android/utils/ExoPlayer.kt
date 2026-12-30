@@ -28,18 +28,20 @@ class RangeHandlerDataSourceFactory(private val parent: DataSource.Factory) : Da
             if (
                 e.findCause<EOFException>() != null ||
                 e.findCause<InvalidResponseCodeException>()?.responseCode == 416
-            ) parent.open(
-                dataSpec
-                    .buildUpon()
-                    .setHttpRequestHeaders(
-                        dataSpec.httpRequestHeaders.filter {
-                            it.key.equals("range", ignoreCase = true)
-                        }
-                    )
-                    .setLength(C.LENGTH_UNSET.toLong())
-                    .build()
-            )
-            else throw e
+            ) {
+                runCatching { parent.close() }
+                parent.open(
+                    dataSpec
+                        .buildUpon()
+                        .setHttpRequestHeaders(
+                            dataSpec.httpRequestHeaders.filter {
+                                it.key.equals("range", ignoreCase = true)
+                            }
+                        )
+                        .setLength(C.LENGTH_UNSET.toLong())
+                        .build()
+                )
+            } else throw e
         }
 
         override fun getResponseHeaders(): Map<String, List<String>> = parent.responseHeaders
@@ -139,6 +141,7 @@ class RetryingDataSourceFactory(
                         /* tr = */ ex
                     )
                     if (predicate(ex)) {
+                        runCatching { parent.close() }
                         val time = if (exponential) 1000L * 2.0.pow(retries).toLong() else 2500L
                         Log.d(TAG, "Retry policy accepted retry, sleeping for $time milliseconds")
                         Thread.sleep(time)

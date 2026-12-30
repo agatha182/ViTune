@@ -98,6 +98,7 @@ object Innertube {
     internal const val BROWSE = "$BASE/browse"
     internal const val NEXT = "$BASE/next"
     internal const val PLAYER = "https://youtubei.googleapis.com/youtubei/v1/player"
+    internal const val VISITOR_ID = "https://youtubei.googleapis.com/youtubei/v1/visitor_id"
     internal const val PLAYER_MUSIC = "$BASE/player"
     internal const val QUEUE = "$BASE/music/get_queue"
     internal const val SEARCH = "$BASE/search"
