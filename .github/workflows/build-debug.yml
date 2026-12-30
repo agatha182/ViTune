@@ -19,9 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
-    env:
-      GRADLE_JAVA_HOME: ${{ env.JAVA_HOME }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
