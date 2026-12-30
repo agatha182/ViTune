@@ -1395,7 +1395,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         val source: String = "unknown"
     )
 
-    private data class ResolvedStream(
+    data class ResolvedStream(
         val uri: Uri,
         val meta: ResolvedStreamMeta
     )
